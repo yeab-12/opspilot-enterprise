@@ -1,11 +1,10 @@
 import express from 'express';
 import http from 'http';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { randomUUID } from 'node:crypto';
 import dotenv from 'dotenv';
 import { WebSocketServer, WebSocket } from 'ws';
 import { and, eq } from 'drizzle-orm';
-import { createServer as createViteServer } from 'vite';
+import Redis from 'ioredis';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { db } from './src/db/index.ts';
@@ -71,11 +70,7 @@ import type { IncidentStatus } from './src/domain/types.ts';
 
 dotenv.config();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const PORT = Number(process.env.PORT) || 3000;
-const app = express();
+export const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
 
@@ -117,11 +112,72 @@ app.use('/api/v1', (req, res, next) => {
   apiRateLimiter(req, res, next);
 });
 
-const server = http.createServer(app);
+export const server = http.createServer(app);
 
 // WebSocket server for real-time organization-scoped updates
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ noServer: true });
 const wsOrgRooms = new Map<WebSocket, string>();
+const realtimeChannel = 'opspilot:workspace-events';
+const realtimeInstanceId = randomUUID();
+const redisUrl = process.env.REDIS_URL;
+
+if (process.env.VERCEL && !redisUrl) {
+  throw new Error('REDIS_URL is required for Vercel realtime fan-out.');
+}
+
+const realtimePublisher = redisUrl ? new Redis(redisUrl) : null;
+const realtimeSubscriber = redisUrl ? new Redis(redisUrl) : null;
+const realtimeSubscriptionReady = realtimeSubscriber
+  ? realtimeSubscriber.subscribe(realtimeChannel)
+  : Promise.resolve(1);
+
+for (const client of [realtimePublisher, realtimeSubscriber]) {
+  client?.on('error', (error) => {
+    console.error('Realtime Redis connection error:', error);
+  });
+}
+
+if (realtimeSubscriber) {
+  realtimeSubscriber.on('message', (channel, rawMessage) => {
+    if (channel !== realtimeChannel) return;
+
+    let envelope: { instanceId?: string; event?: WorkspaceEvent };
+    try {
+      envelope = JSON.parse(rawMessage) as { instanceId?: string; event?: WorkspaceEvent };
+    } catch (error) {
+      console.error('Unable to decode realtime Redis event:', error);
+      return;
+    }
+
+    if (envelope.instanceId !== realtimeInstanceId && envelope.event) {
+      sendWorkspaceEventToLocalSockets(envelope.event);
+    }
+  });
+
+  void realtimeSubscriptionReady.catch((error: unknown) => {
+    console.error('Unable to subscribe to realtime Redis events:', error);
+  });
+}
+
+type WorkspaceEvent = {
+  type: 'workspace:updated';
+  orgId: string;
+  entity: string;
+  action: string;
+  timestamp: string;
+};
+
+server.on('upgrade', (request, socket, head) => {
+  const requestPath = new URL(request.url ?? '/', 'http://localhost').pathname;
+  if (requestPath !== '/ws' && requestPath !== '/api/ws') {
+    socket.destroy();
+    return;
+  }
+
+  wss.handleUpgrade(request, socket, head, (webSocket) => {
+    wss.emit('connection', webSocket, request);
+  });
+});
 
 wss.on('connection', (socket) => {
   socket.on('message', async (raw) => {
@@ -134,6 +190,16 @@ wss.on('connection', (socket) => {
       if (payload.type !== 'subscribe' || !payload.token || !payload.orgId) {
         return;
       }
+
+      try {
+        await realtimeSubscriptionReady;
+      } catch (error) {
+        console.error('Realtime subscription is unavailable:', error);
+        socket.send(JSON.stringify({ type: 'error', message: 'Realtime service unavailable' }));
+        socket.close(1013, 'Realtime service unavailable');
+        return;
+      }
+
       const decoded = await adminAuth.verifyIdToken(payload.token);
       const member = await getMemberForOrg(decoded.uid, payload.orgId);
       if (!member) {
@@ -159,15 +225,28 @@ wss.on('connection', (socket) => {
 });
 
 function broadcastOrgEvent(orgId: string, entity: string, action: string) {
-  const message = JSON.stringify({
+  const event: WorkspaceEvent = {
     type: 'workspace:updated',
     orgId,
     entity,
     action,
     timestamp: new Date().toISOString(),
-  });
+  };
+  sendWorkspaceEventToLocalSockets(event);
+
+  if (realtimePublisher) {
+    void realtimePublisher
+      .publish(realtimeChannel, JSON.stringify({ instanceId: realtimeInstanceId, event }))
+      .catch((error: unknown) => {
+        console.error('Unable to publish realtime Redis event:', error);
+      });
+  }
+}
+
+function sendWorkspaceEventToLocalSockets(event: WorkspaceEvent) {
+  const message = JSON.stringify(event);
   for (const [client, roomOrgId] of wsOrgRooms.entries()) {
-    if (roomOrgId === orgId && client.readyState === WebSocket.OPEN) {
+    if (roomOrgId === event.orgId && client.readyState === WebSocket.OPEN) {
       client.send(message);
     }
   }
@@ -815,7 +894,6 @@ app.delete(
     }
   }
 );
-
 // Incidents & Lifecycle
 app.post('/api/v1/orgs/:orgId/incidents', requireAuth, async (req: AuthRequest, res) => {
   try {
@@ -1119,30 +1197,3 @@ app.use(
     }
   }
 );
-
-// Mount Vite middleware in dev, static dist/ in production
-async function startServer() {
-  const isProd = process.env.NODE_ENV === 'production';
-  if (!isProd) {
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
-
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`OpsPilot Enterprise server running on http://0.0.0.0:${PORT}`);
-  });
-}
-
-startServer().catch((err) => {
-  console.error('Server boot error:', err);
-  process.exit(1);
-});

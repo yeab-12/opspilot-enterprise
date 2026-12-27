@@ -41,6 +41,8 @@
 
 For Firebase Live Mode, provide the `VITE_FIREBASE_*` values and `FIREBASE_PROJECT_ID` from `.env.example` through local environment variables or your hosting provider. The local Firebase config file and `.env` are ignored by Git; do not commit credentials or API keys. Demo Mode can be explored without configuring Firebase.
 
+Vercel deployment setup, required environment variables, and WebSocket/Redis requirements are documented in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## Demo vs Live Mode
 - **Demo Workspace:** Opens immediately with realistic seeded organizations (`EthioTech Ltd`, `AddisCloud Systems`) in client memory so you can explore every workflow and preview roles right away. Clearly labeled `Demo` in the account menu.
 - **Live PostgreSQL Workspace:** Sign in with Google from the account menu or Settings to persist isolated organizations, preferences, attachments, task/incident history, and invitations in Cloud SQL for PostgreSQL with real-time WebSocket updates.

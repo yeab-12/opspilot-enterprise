@@ -1,76 +1,80 @@
 # Deployment Guide
-## OpsPilot Enterprise
+## OpsPilot Enterprise on Vercel
 
-This project is prepared for manual GitHub commit and deployment. Do **not** commit `.env`, secrets, or private keys.
+The Vercel deployment serves the Vite SPA from `dist/` and routes `/api/*` to a Node.js function that exports the existing Express HTTP server. `/ws` is rewritten to that function's WebSocket upgrade endpoint. API handlers, Firebase authentication, PostgreSQL access, validation, authorization, CORS, and security middleware remain in `server.ts`.
+
+Vercel supports Node.js WebSocket functions with Fluid Compute. WebSocket connections are attached to a single function instance, so this project uses Redis Pub/Sub to relay workspace events between instances. Configure a Redis-compatible service before deploying; Vercel does not provide a shared in-memory event bus.
 
 ## 1. Prerequisites
-- Node.js `>= 20`
-- PostgreSQL database (Cloud SQL for PostgreSQL or compatible managed Postgres)
-- Firebase project with Authentication (Google Sign-In provider enabled)
-- Environment variables configured in your hosting runtime
+- A Vercel project connected to this GitHub repository, with the project root set to the repository root.
+- Node.js `22.12.x` for local checks; `package.json` constrains the project to Node 22.
+- A PostgreSQL database reachable from Vercel Functions through a TLS-enabled endpoint. Prefer a pooled endpoint and restrict network access to the Vercel egress option available on your plan.
+- A Firebase project with Google Sign-In enabled and a service account for Firebase Admin token verification.
+- A Redis-compatible service with TLS and Pub/Sub support (for example, an Upstash Redis database connected through the Vercel Marketplace).
 
-## 2. Required Environment Variables
-See `.env.example` (never commit real secret values):
-```env
-APP_URL=""
-VITE_FIREBASE_API_KEY=""
-VITE_FIREBASE_AUTH_DOMAIN=""
-VITE_FIREBASE_PROJECT_ID=""
-VITE_FIREBASE_STORAGE_BUCKET=""
-VITE_FIREBASE_MESSAGING_SENDER_ID=""
-VITE_FIREBASE_APP_ID=""
-FIREBASE_PROJECT_ID=""
-SQL_HOST=""
-SQL_USER=""
-SQL_PASSWORD=""
-SQL_DB_NAME=""
-SQL_ADMIN_USER=""
-SQL_ADMIN_PASSWORD=""
-GEMINI_API_KEY=""
-```
-- `APP_URL` is automatically added to the server's strict CORS origin allowlist.
-- Set the `VITE_FIREBASE_*` values at frontend build time; these are public Firebase client settings embedded in the browser bundle, not server secrets. Keep local values in `.env` or configure them in the hosting build environment. The existing `firebase-applet-config.json`, if present locally, is ignored and not used.
-- Set `FIREBASE_PROJECT_ID` for the Admin SDK. On Google Cloud Run / AI Studio, `firebase-admin` uses Application Default Credentials (ADC). If deploying outside GCP, provide standard `GOOGLE_APPLICATION_CREDENTIALS` via your host's secret manager; never commit service-account files or private keys.
-- Set SQL credentials in the server runtime or secret manager. Do not supply real values in tracked files.
+## 2. Vercel project settings
+The checked-in `vercel.json` configures:
+- Build command: `npm run build`
+- Static output directory: `dist`
+- `/api/*` function routing through `api/[...path].ts`
+- `/ws` rewrite to `/api/ws`
+- SPA fallback to `index.html` for client-side routes, excluding API and WebSocket paths
 
-## 3. Firebase Authorized Domains
-In Firebase Console → Authentication → Settings → Authorized domains, add your production domain so Google Sign-In popups work without `auth/unauthorized-domain`.
+Vercel detects `bun.lock` and installs dependencies with Bun. In **Project Settings → Functions**, ensure Fluid Compute is enabled; it is required for WebSocket connections. Vercel Functions close WebSockets when their maximum duration is reached. The frontend reconnects and resubscribes automatically.
 
-## 4. Database Schema Push
-Run Drizzle Kit non-destructively against your target PostgreSQL database:
+## 3. Environment variables
+Add these in **Project Settings → Environment Variables** for every environment you will deploy (Production, Preview, and Development as applicable). Set frontend `VITE_` variables in the build environment as well as runtime environment.
+
+| Variable | Required | Scope / purpose |
+|---|---:|---|
+| `APP_URL` | Yes | Public origin for the deployment, e.g. `https://<project>.vercel.app`; used by the API CORS allowlist. Set the corresponding URL in Preview if needed. |
+| `VITE_FIREBASE_API_KEY` | Yes | Firebase web-app configuration; public in the browser bundle. Restrict it to the app's domains in Google Cloud. |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Yes | Firebase Authentication domain. |
+| `VITE_FIREBASE_PROJECT_ID` | Yes | Firebase web-app project ID. |
+| `VITE_FIREBASE_STORAGE_BUCKET` | Yes | Firebase web-app storage bucket. |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Yes | Firebase web-app sender ID. |
+| `VITE_FIREBASE_APP_ID` | Yes | Firebase web-app app ID. |
+| `FIREBASE_PROJECT_ID` | Yes | Server-side Firebase Admin project ID. |
+| `FIREBASE_CLIENT_EMAIL` | Yes | Service-account email for Firebase Admin. |
+| `FIREBASE_PRIVATE_KEY` | Yes | Service-account private key. Store only as a Vercel encrypted environment variable; do not prefix it with `VITE_` or commit it. The server accepts newline characters or escaped `\\n`. |
+| `SQL_HOST` | Yes | PostgreSQL server/pooled endpoint host. |
+| `SQL_USER` | Yes | Application database user. |
+| `SQL_PASSWORD` | Yes | Application database password; encrypted Vercel variable. |
+| `SQL_DB_NAME` | Yes | Application database name. |
+| `SQL_SSL` | Yes | Set to `true` to require TLS using system-trusted certificates. |
+| `SQL_SSL_CA` | Conditional | CA certificate PEM for database endpoints using a non-system CA; the connection verifies the certificate. |
+| `REDIS_URL` | Yes | TLS Redis connection URL for Pub/Sub, e.g. the provider's `rediss://...` URL. Keep it secret. |
+
+`SQL_ADMIN_USER` and `SQL_ADMIN_PASSWORD` are for manual schema administration only; do not give them to the application runtime. `GEMINI_API_KEY` is currently unused and is not required.
+
+For Firebase Admin, create/download the service account key through Firebase/Google Cloud Console, then copy its project ID, client email, and private key into the three Vercel variables. Never upload the JSON key to the repository. Add the production domain under **Firebase Console → Authentication → Settings → Authorized domains**; add each Preview hostname you intend to test.
+
+Set `SQL_*` to a database endpoint reachable from Vercel Functions. The app uses `pg` and Drizzle with the existing discrete `SQL_*` settings and verifies TLS certificates. Supply `SQL_SSL_CA` when the endpoint's issuing CA is not in the Node.js trust store. Ensure the database endpoint and network policy support secure Vercel-to-PostgreSQL connections and enough pooled connections for serverless scaling. No database or production infrastructure is provisioned or changed by this guide.
+
+## 4. Database schema
+Run Drizzle Kit from a trusted local/CI environment with appropriate schema-admin credentials; do not run it as part of every Vercel build:
 ```bash
 npx drizzle-kit push --config=src/db/drizzle.config.ts
 ```
 Verify all 16 tables exist (`users`, `user_preferences`, `organizations`, `organization_members`, `departments`, `projects`, `tasks`, `task_comments`, `task_attachments`, `task_history`, `incidents`, `incident_comments`, `incident_history`, `notifications`, `activity_logs`, `invitations`).
 
-## 5. Build, Test & Run Commands
+## 5. Validation before deployment
 ```bash
-npm install
-npx --yes tsx --test src/domain/*.test.ts
+npx --yes bun@1.2.21 install
+npm exec -- tsx --test src/domain/csv.test.ts src/domain/permissions.test.ts src/domain/schemas.test.ts src/domain/security.test.ts src/domain/workflows.test.ts
 npm run lint
 npm run build
-NODE_ENV=production npm start
 ```
-The server listens on `PORT` (default `3000`) and serves:
-- `/api/v1/*` REST API
-- `/ws` WebSocket endpoint
-- Built SPA assets from `dist/`
+Deploy by pushing the validated `main` branch or using the Vercel dashboard. This repository change prepares deployment configuration; it does not deploy the project.
 
-## 6. Post-Deployment Smoke Checklist
+## 6. Smoke checklist after deployment
 1. `GET https://<domain>/api/v1/health` returns `200` JSON with `status: "ok"`.
 2. Unauthenticated `GET https://<domain>/api/v1/me/preferences` returns `401`.
-3. Disallowed CORS `OPTIONS` origin returns `403`.
-4. Open app in browser → verify Demo Mode loads with zero console errors.
-5. Sign in with Google → verify Live Mode loads isolated org, creates a project/task, and persists across page reload.
-6. Verify WebSocket live updates across two authenticated tabs in the same organization.
+3. An unrecognized `/api/*` route returns the API JSON `404`, not the SPA HTML.
+4. Open the root and a nested client-side route directly; both return the SPA.
+5. Sign in with Google and verify a Live Mode workspace can load and persist changes in PostgreSQL.
+6. Open two authenticated tabs in the same organization, make a workspace change, and verify both tabs refresh through `/ws`. This exercises Redis Pub/Sub fan-out, not demo or mock data.
+7. Leave a WebSocket connected through its function duration limit and verify the client reconnects and resubscribes.
 
-## 7. GitHub Publishing
-Before publishing, verify `git status` and review the exact staged file list. `.env`, local Firebase config, service-account files, private keys, dependencies, and build output are excluded by `.gitignore`; do not force-push or overwrite existing GitHub history.
-
-After confirming the intended repository URL and that its `main` branch has no history to preserve:
-```bash
-git status
-git add <reviewed-safe-files>
-git commit -m "Initial commit: OpsPilot Enterprise"
-git push origin main
-```
+## 7. Local server behavior
+`npm run dev` uses `dev-server.ts` to mount Vite middleware; `npm start` serves `dist/` in production mode. Both use the same Express routes and WebSocket implementation from `server.ts`. Local development can run without Redis and broadcasts within that process. Vercel requires `REDIS_URL` for cross-instance realtime delivery.
