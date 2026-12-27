@@ -1,0 +1,30 @@
+node_modules/
+build/
+dist/
+coverage/
+.aistudio/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Local Firebase client configuration and cloud credentials
+/firebase-applet-config.json
+*service-account*.json
+*service_account*.json
+credentials*.json
+
+# Private keys and local certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.p8
+*.keystore
+*.ppk
+/secrets/
+secrets*.json
+*.secret
+*.secrets
+/id_rsa
+/id_ed25519

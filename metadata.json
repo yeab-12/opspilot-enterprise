@@ -1,0 +1,6 @@
+{
+  "name": "OpsPilot Enterprise",
+  "description": "Multi-organization enterprise SaaS operations platform for projects, tasks, incidents, teams, real-time notifications, and operational analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
