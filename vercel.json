@@ -1,4 +1,4 @@
-{
+﻿{
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "fluid": true,
   "buildCommand": "npm run build",
@@ -9,7 +9,7 @@
       "destination": "/api/ws"
     },
     {
-      "source": "/:path((?!api(?:/|$)|ws(?:/|$)).*)",
+      "source": "/((?!api/|ws/).*)",
       "destination": "/index.html"
     }
   ]
