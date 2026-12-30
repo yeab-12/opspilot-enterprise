@@ -1,16 +1,21 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "fluid": true,
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
-  "rewrites": [
-    {
-      "source": "/ws",
-      "destination": "/api/ws"
-    },
-    {
-      "source": "/((?!api/|ws/).*)",
-      "destination": "/index.html"
-    }
-  ]
+    "$schema":  "https://openapi.vercel.sh/vercel.json",
+    "fluid":  true,
+    "buildCommand":  "npm run build",
+    "outputDirectory":  "dist",
+    "rewrites":  [
+                     {
+                         "source":  "/ws",
+                         "destination":  "/api/ws"
+                     },
+                     {
+                         "source":  "/((?!api/|ws/).*)",
+                         "destination":  "/index.html"
+                     }
+                 ],
+    "functions":  {
+                      "api/**/*.js":  {
+                                          "maxDuration":  30
+                                      }
+                  }
 }
