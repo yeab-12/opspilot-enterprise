@@ -8,7 +8,7 @@ import type {
   TeamMember,
   TimeRange,
 } from './types';
-import { isRoleAtLeast } from './permissions';
+import { isRoleAtLeast } from './permissions.ts';
 
 export const INCIDENT_TRANSITIONS: Record<IncidentStatus, readonly IncidentStatus[]> = {
   OPEN: ['ACKNOWLEDGED', 'INVESTIGATING'],
