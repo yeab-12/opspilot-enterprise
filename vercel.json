@@ -9,6 +9,10 @@
                          "destination":  "/api/ws"
                      },
                      {
+                         "source":  "/api/v1/(.*)",
+                         "destination":  "/api/v1?__api_path=$1"
+                     },
+                     {
                          "source":  "/((?!api/|ws/).*)",
                          "destination":  "/index.html"
                      }

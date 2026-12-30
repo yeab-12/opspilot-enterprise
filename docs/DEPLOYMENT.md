@@ -1,7 +1,7 @@
 # Deployment Guide
 ## OpsPilot Enterprise on Vercel
 
-The Vercel deployment serves the Vite SPA from `dist/` and routes `/api/*` through `api/[...path].ts`, which exports the Express app as a Node.js function handler. The local `http.Server` in `server.ts` remains for local HTTP and WebSocket use. API handlers, Firebase authentication, PostgreSQL access, validation, authorization, CORS, and security middleware remain in `server.ts`.
+The Vercel build bundles `server.ts` with esbuild into `build/server.mjs`, leaving external npm dependencies for Vercel to package. `api/v1.js` forwards `/api/v1/*` rewrites to the existing Express request listener, and `api/ws.js` exports its HTTP server for the `/ws` WebSocket endpoint. API handlers, Firebase authentication, PostgreSQL access, validation, authorization, CORS, and security middleware remain in `server.ts`.
 
 Vercel supports Node.js WebSocket functions with Fluid Compute. WebSocket connections are attached to a single function instance, so this project uses Redis Pub/Sub to relay workspace events between instances. Configure a Redis-compatible service before deploying; Vercel does not provide a shared in-memory event bus.
 
@@ -16,7 +16,7 @@ Vercel supports Node.js WebSocket functions with Fluid Compute. WebSocket connec
 The checked-in `vercel.json` configures:
 - Build command: `npm run build`
 - Static output directory: `dist`
-- `/api/*` function routing through `api/[...path].ts`
+- `/api/v1/(.*)` rewrite to the `api/v1.js` function, which restores the Express API path
 - `/ws` rewrite to `/api/ws`
 - SPA fallback to `index.html` for client-side routes, excluding API and WebSocket paths
 
@@ -65,7 +65,7 @@ npm exec -- tsx --test src/domain/csv.test.ts src/domain/permissions.test.ts src
 npm run lint
 npm run build
 ```
-Deploy by pushing the validated `main` branch or using the Vercel dashboard. This repository change prepares deployment configuration; it does not deploy the project.
+Run `npx vercel build --prod --yes` to verify that Vercel emits both API functions before deploying.
 
 ## 6. Smoke checklist after deployment
 1. `GET https://<domain>/api/v1/health` returns `200` JSON with `status: "ok"`.

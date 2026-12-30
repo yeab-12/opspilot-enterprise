@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import handler from '../../api/[...path].ts';
+import handler from '../../api/v1.js';
 
-test('Vercel API function routes auth sync through Express authentication', async () => {
+test('Vercel API function rewrites auth sync to the Express authentication route', async () => {
   const server = createServer(handler);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -13,12 +13,23 @@ test('Vercel API function routes auth sync through Express authentication', asyn
     const address = server.address();
     assert.ok(address && typeof address !== 'string');
 
-    const response = await fetch(`http://127.0.0.1:${address.port}/api/v1/auth/sync`, {
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const healthResponse = await fetch(`${baseUrl}/api/v1?__api_path=health`);
+    assert.equal(healthResponse.status, 200);
+    assert.equal((await healthResponse.json()).status, 'ok');
+
+    const originalPathResponse = await fetch(`${baseUrl}/api/v1/auth/sync`, {
       method: 'POST',
     });
+    assert.equal(originalPathResponse.status, 401);
+    assert.deepEqual(await originalPathResponse.json(), { error: 'Unauthorized: Missing token' });
 
-    assert.equal(response.status, 401);
-    assert.deepEqual(await response.json(), { error: 'Unauthorized: Missing token' });
+    const rewrittenPathResponse = await fetch(
+      `${baseUrl}/api/v1?__api_path=auth%2Fsync&source=vercel`,
+      { method: 'POST' }
+    );
+    assert.equal(rewrittenPathResponse.status, 401);
+    assert.deepEqual(await rewrittenPathResponse.json(), { error: 'Unauthorized: Missing token' });
   } finally {
     server.close();
     await once(server, 'close');
