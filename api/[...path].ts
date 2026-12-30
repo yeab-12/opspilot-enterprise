@@ -1,3 +1,3 @@
-import { server } from '../server.ts';
+import { app } from '../server.ts';
 
-export default server;
+export default app;

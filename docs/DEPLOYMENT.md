@@ -1,7 +1,7 @@
 # Deployment Guide
 ## OpsPilot Enterprise on Vercel
 
-The Vercel deployment serves the Vite SPA from `dist/` and routes `/api/*` to a Node.js function that exports the existing Express HTTP server. `/ws` is rewritten to that function's WebSocket upgrade endpoint. API handlers, Firebase authentication, PostgreSQL access, validation, authorization, CORS, and security middleware remain in `server.ts`.
+The Vercel deployment serves the Vite SPA from `dist/` and routes `/api/*` through `api/[...path].ts`, which exports the Express app as a Node.js function handler. The local `http.Server` in `server.ts` remains for local HTTP and WebSocket use. API handlers, Firebase authentication, PostgreSQL access, validation, authorization, CORS, and security middleware remain in `server.ts`.
 
 Vercel supports Node.js WebSocket functions with Fluid Compute. WebSocket connections are attached to a single function instance, so this project uses Redis Pub/Sub to relay workspace events between instances. Configure a Redis-compatible service before deploying; Vercel does not provide a shared in-memory event bus.
 
@@ -61,7 +61,7 @@ Verify all 16 tables exist (`users`, `user_preferences`, `organizations`, `organ
 ## 5. Validation before deployment
 ```bash
 npx --yes bun@1.2.21 install
-npm exec -- tsx --test src/domain/csv.test.ts src/domain/permissions.test.ts src/domain/schemas.test.ts src/domain/security.test.ts src/domain/workflows.test.ts
+npm exec -- tsx --test src/domain/csv.test.ts src/domain/permissions.test.ts src/domain/schemas.test.ts src/domain/security.test.ts src/domain/workflows.test.ts src/domain/vercel-routing.test.ts
 npm run lint
 npm run build
 ```
@@ -70,11 +70,12 @@ Deploy by pushing the validated `main` branch or using the Vercel dashboard. Thi
 ## 6. Smoke checklist after deployment
 1. `GET https://<domain>/api/v1/health` returns `200` JSON with `status: "ok"`.
 2. Unauthenticated `GET https://<domain>/api/v1/me/preferences` returns `401`.
-3. An unrecognized `/api/*` route returns the API JSON `404`, not the SPA HTML.
-4. Open the root and a nested client-side route directly; both return the SPA.
-5. Sign in with Google and verify a Live Mode workspace can load and persist changes in PostgreSQL.
-6. Open two authenticated tabs in the same organization, make a workspace change, and verify both tabs refresh through `/ws`. This exercises Redis Pub/Sub fan-out, not demo or mock data.
-7. Leave a WebSocket connected through its function duration limit and verify the client reconnects and resubscribes.
+3. `POST /api/v1/auth/sync` without a Firebase ID token returns `401` from the Express authentication middleware; this confirms the Vercel function route reaches the intended handler.
+4. An unrecognized `/api/*` route returns the API JSON `404`, not the SPA HTML.
+5. Open the root and a nested client-side route directly; both return the SPA.
+6. Sign in with Google and verify a Live Mode workspace can load and persist changes in PostgreSQL.
+7. Open two authenticated tabs in the same organization, make a workspace change, and verify both tabs refresh through `/ws`. This exercises Redis Pub/Sub fan-out, not demo or mock data.
+8. Leave a WebSocket connected through its function duration limit and verify the client reconnects and resubscribes.
 
 ## 7. Local server behavior
 `npm run dev` uses `dev-server.ts` to mount Vite middleware; `npm start` serves `dist/` in production mode. Both use the same Express routes and WebSocket implementation from `server.ts`. Local development can run without Redis and broadcasts within that process. Vercel requires `REDIS_URL` for cross-instance realtime delivery.
