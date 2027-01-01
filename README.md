@@ -17,7 +17,7 @@
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide React, Recharts, TanStack Query, Zustand, dnd-kit, Zod
 - **Backend:** Node.js, Express, TypeScript (`tsx server.ts`), WebSockets (`ws`)
 - **Database:** Cloud SQL for PostgreSQL (`europe-west2`) + Drizzle ORM (16 normalized tables)
-- **Authentication:** Firebase Authentication (Google Sign-In) with cryptographic `firebase-admin` token verification
+- **Authentication:** Firebase Authentication (Google Sign-In) with cryptographic Firebase ID-token verification using Google's rotating signing certificates
 
 ## Documentation
 - [Software Requirements Specification](docs/SRS.md)
@@ -37,9 +37,9 @@
 - `npm run dev` — Start full-stack Express + Vite + WebSocket server on port 3000
 - `npm run build` — Build frontend bundle for production (`dist/`)
 - `npm run lint` — Run TypeScript type check (`tsc --noEmit`)
-- `npx --yes tsx --test src/domain/*.test.ts` — Run all 18 domain, security, workflow, schema, and CSV unit tests
+- `npx --yes tsx --test src/domain/*.test.ts src/lib/*.test.ts` — Run domain, security, workflow, schema, CSV, and Firebase authentication tests
 
-For Firebase Live Mode, provide the `VITE_FIREBASE_*` values and `FIREBASE_PROJECT_ID` from `.env.example` through local environment variables or your hosting provider. The local Firebase config file and `.env` are ignored by Git; do not commit credentials or API keys. Demo Mode can be explored without configuring Firebase.
+For Firebase Live Mode, provide the `VITE_FIREBASE_*` values from `.env.example` through local environment variables or your hosting provider. The server verifies Firebase ID tokens with Google's public signing certificates and does not require a Firebase Admin service-account key. The local Firebase config file and `.env` are ignored by Git; do not commit credentials or API keys. Demo Mode can be explored without configuring Firebase.
 
 Vercel deployment setup, required environment variables, and WebSocket/Redis requirements are documented in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 

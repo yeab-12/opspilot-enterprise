@@ -16,7 +16,7 @@
    ├── Trust Proxy (1), Security Headers (nosniff, strict-origin-when-cross-origin)
    ├── Strict CORS Allowlist (APP_URL + localhost:3000/127.0.0.1:3000)
    ├── Sliding-Window Rate Limiter (/api/v1/*, health excluded, 180 req/min)
-   ├── Auth Middleware (firebase-admin verifyIdToken)
+   ├── Auth Middleware (jose verification of Firebase ID tokens using Google's X.509 certificates)
    ├── RBAC & Tenant Ownership Guard (org membership + parent record ownership)
    ├── Zod Validation Layer (shared schemas from src/domain/schemas.ts)
    ├── Business Logic Layer (src/domain/permissions.ts, workflows.ts, security.ts, csv.ts)
@@ -55,7 +55,7 @@ src/
   lib/
     api.ts              # Typed REST client supporting Firebase Bearer auth
     firebase.ts         # Firebase Auth client initialization
-    firebase-admin.ts   # Server-only Firebase Admin token verifier
+    firebase-id-token.ts  # Shared server-side Firebase ID-token verifier
     utils.ts            # cn(), date formatting, avatar/status helpers
   store/
     useAppStore.ts      # Zustand store (dual-mode demo & live actions, DB-synced prefs, error toasts)

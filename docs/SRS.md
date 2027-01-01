@@ -14,7 +14,7 @@ OpsPilot Enterprise is a multi-tenant, enterprise SaaS operations management pla
 ## 2. Scope
 **In Scope (Implemented):**
 - Multi-organization workspace isolation with switcher and ability to create additional isolated organizations
-- Firebase Authentication (Google Sign-In) with cryptographic `firebase-admin` verification
+- Firebase Authentication (Google Sign-In) with cryptographic ID-token verification against Google's Firebase X.509 signing certificates
 - Clearly separated Demo Workspace Preview mode for immediate exploration
 - Role-Based Access Control (RBAC): `SUPER_ADMIN`, `ORG_ADMIN`, `MANAGER`, `TEAM_MEMBER`, `VIEWER`
 - Executive operational dashboard with dynamic KPIs, Refresh trigger, multi-series charts, Task/Incident/Team analytics cards, deadlines, and activity feed

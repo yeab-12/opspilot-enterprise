@@ -6,7 +6,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { and, eq } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
-import { adminAuth } from './src/lib/firebase-admin.ts';
+import { isAuthorizedWebSocketSubscription } from './src/middleware/websocket-auth.ts';
+import { verifyFirebaseIdToken } from './src/lib/firebase-id-token.ts';
 import { db } from './src/db/index.ts';
 import {
   departments,
@@ -200,9 +201,13 @@ wss.on('connection', (socket) => {
         return;
       }
 
-      const decoded = await adminAuth.verifyIdToken(payload.token);
-      const member = await getMemberForOrg(decoded.uid, payload.orgId);
-      if (!member) {
+      const authorized = await isAuthorizedWebSocketSubscription(
+        payload.token,
+        payload.orgId,
+        verifyFirebaseIdToken,
+        getMemberForOrg
+      );
+      if (!authorized) {
         socket.send(JSON.stringify({ type: 'error', message: 'Forbidden' }));
         return;
       }

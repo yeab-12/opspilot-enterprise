@@ -7,7 +7,7 @@
 ## 1. Security Controls Implemented & Verified
 | Area | Control | Status |
 |---|---|---|
-| **Authentication** | Firebase Auth short-lived ID tokens via `getIdToken()`, verified server-side with `firebase-admin`. Zero auth tokens stored in `localStorage`/`sessionStorage`. | Verified (`401` on protected routes without token) |
+| **Authentication** | Firebase Auth short-lived ID tokens via `getIdToken()`, verified with `jose` against Google's rotating Firebase X.509 signing certificates and strict project/issuer/time claims. Zero auth tokens stored in `localStorage`/`sessionStorage`. | Verified (`401` on protected routes without token) |
 | **Authorization (RBAC)** | Server-side `hasPermission(role, action)` on mutating endpoints; `VIEWER` blocked on incident PATCH; `ORG_ADMIN`+ enforced for destructive org actions, department CRUD, and invite management. | Verified via `permissions.test.ts` & code review |
 | **Tenant Isolation** | All queries filter by `organizationId`. Cross-tenant parent verification (`verifyProjectInOrg`, `verifyTaskInOrg`, `verifyIncidentInOrg`) prevents linking/commenting/attaching across organizations. | Verified via code review & Drizzle schema |
 | **SQL Injection** | Parameterized Drizzle ORM queries only (`eq`, `and`, `inArray`, `desc`). Zero raw string-concatenated SQL. | Verified |

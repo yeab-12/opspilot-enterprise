@@ -9,7 +9,7 @@ Vercel supports Node.js WebSocket functions with Fluid Compute. WebSocket connec
 - A Vercel project connected to this GitHub repository, with the project root set to the repository root.
 - Node.js `22.12.x` for local checks; `package.json` constrains the project to Node 22.
 - A PostgreSQL database reachable from Vercel Functions through a TLS-enabled endpoint. Prefer a pooled endpoint and restrict network access to the Vercel egress option available on your plan.
-- A Firebase project with Google Sign-In enabled and a service account for Firebase Admin token verification.
+- The Firebase project `even-keep-zlvvl` with Google Sign-In enabled. Server-side ID-token verification uses Google's public signing certificates and does not require a Firebase Admin service account.
 - A Redis-compatible service with TLS and Pub/Sub support (for example, an Upstash Redis database connected through the Vercel Marketplace).
 
 ## 2. Vercel project settings
@@ -34,9 +34,6 @@ Add these in **Project Settings → Environment Variables** for every environmen
 | `VITE_FIREBASE_STORAGE_BUCKET` | Yes | Firebase web-app storage bucket. |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Yes | Firebase web-app sender ID. |
 | `VITE_FIREBASE_APP_ID` | Yes | Firebase web-app app ID. |
-| `FIREBASE_PROJECT_ID` | Yes | Server-side Firebase Admin project ID. |
-| `FIREBASE_CLIENT_EMAIL` | Yes | Service-account email for Firebase Admin. |
-| `FIREBASE_PRIVATE_KEY` | Yes | Service-account private key. Store only as a Vercel encrypted environment variable; do not prefix it with `VITE_` or commit it. The server accepts newline characters or escaped `\\n`. |
 | `SQL_HOST` | Yes | PostgreSQL server/pooled endpoint host. |
 | `SQL_USER` | Yes | Application database user. |
 | `SQL_PASSWORD` | Yes | Application database password; encrypted Vercel variable. |
@@ -47,7 +44,7 @@ Add these in **Project Settings → Environment Variables** for every environmen
 
 `SQL_ADMIN_USER` and `SQL_ADMIN_PASSWORD` are for manual schema administration only; do not give them to the application runtime. `GEMINI_API_KEY` is currently unused and is not required.
 
-For Firebase Admin, create/download the service account key through Firebase/Google Cloud Console, then copy its project ID, client email, and private key into the three Vercel variables. Never upload the JSON key to the repository. Add the production domain under **Firebase Console → Authentication → Settings → Authorized domains**; add each Preview hostname you intend to test.
+Add the production domain under **Firebase Console → Authentication → Settings → Authorized domains**; add each Preview hostname you intend to test. The backend verifies Firebase ID-token signatures using Google's public X.509 certificate endpoint and requires no service-account private key or Firebase Admin SDK.
 
 Set `SQL_*` to a database endpoint reachable from Vercel Functions. The app uses `pg` and Drizzle with the existing discrete `SQL_*` settings and verifies TLS certificates. Supply `SQL_SSL_CA` when the endpoint's issuing CA is not in the Node.js trust store. Ensure the database endpoint and network policy support secure Vercel-to-PostgreSQL connections and enough pooled connections for serverless scaling. No database or production infrastructure is provisioned or changed by this guide.
 
@@ -61,7 +58,7 @@ Verify all 16 tables exist (`users`, `user_preferences`, `organizations`, `organ
 ## 5. Validation before deployment
 ```bash
 npx --yes bun@1.2.21 install
-npm exec -- tsx --test src/domain/csv.test.ts src/domain/permissions.test.ts src/domain/schemas.test.ts src/domain/security.test.ts src/domain/workflows.test.ts src/domain/vercel-routing.test.ts
+npm exec -- tsx --test src/domain/csv.test.ts src/domain/permissions.test.ts src/domain/schemas.test.ts src/domain/security.test.ts src/domain/workflows.test.ts src/domain/vercel-routing.test.ts src/lib/firebase-id-token.test.ts
 npm run lint
 npm run build
 ```
