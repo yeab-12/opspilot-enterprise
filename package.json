@@ -11,6 +11,9 @@
     "start": "tsx dev-server.ts",
     "build": "npm run build:server && vite build",
     "build:server": "node scripts/build-server.mjs",
+    "db:generate:neon": "drizzle-kit generate --config=src/db/drizzle.neon.config.ts",
+    "db:migrate:neon": "drizzle-kit migrate --config=src/db/drizzle.neon.config.ts",
+    "test": "npm exec -- tsx --test src/domain/csv.test.ts src/domain/permissions.test.ts src/domain/schemas.test.ts src/domain/security.test.ts src/domain/workflows.test.ts src/domain/vercel-routing.test.ts src/lib/firebase-id-token.test.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

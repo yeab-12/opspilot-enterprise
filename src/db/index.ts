@@ -2,6 +2,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema.ts';
 
+const sqlHost = process.env.SQL_HOST;
 const sslCa = process.env.SQL_SSL_CA?.replace(/\\n/g, '\n');
 const ssl = sslCa
   ? { ca: sslCa, rejectUnauthorized: true }
@@ -13,6 +14,21 @@ if (process.env.VERCEL && !ssl) {
   throw new Error('Set SQL_SSL=true or SQL_SSL_CA for TLS-protected PostgreSQL connections on Vercel.');
 }
 
+if (process.env.VERCEL) {
+  if (!sqlHost) {
+    throw new Error('SQL_HOST must be set for PostgreSQL connections on Vercel.');
+  }
+  if (!sqlHost.toLowerCase().endsWith('.neon.tech')) {
+    throw new Error('SQL_HOST must use a Neon hostname ending in .neon.tech on Vercel.');
+  }
+  if (!sqlHost.toLowerCase().includes('-pooler')) {
+    throw new Error('Vercel SQL_HOST must use the pooled Neon hostname.');
+  }
+  if (sqlHost.toLowerCase().startsWith('/')) {
+    throw new Error('Cloud SQL socket paths are not supported by Neon PostgreSQL configuration.');
+  }
+}
+
 declare global {
   var _postgresPool: Pool | undefined;
 }
@@ -20,7 +36,7 @@ declare global {
 export const createPool = () => {
   if (!global._postgresPool) {
     global._postgresPool = new Pool({
-      host: process.env['SQL_HOST'],
+      host: sqlHost,
       user: process.env['SQL_USER'],
       password: process.env['SQL_PASSWORD'],
       database: process.env['SQL_DB_NAME'],
